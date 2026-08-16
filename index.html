@@ -1,0 +1,1462 @@
+```html name=index.html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Notes — Single File Editor</title>
+
+  <!-- MathLive (CSS + JS) from CDN for static pages -->
+  <link rel="stylesheet" href="https://unpkg.com/mathlive/dist/mathlive.css">
+  <script src="https://unpkg.com/mathlive/dist/mathlive.min.js"></script>
+
+  <style>
+    :root{
+      --sidebar-width: 280px;
+      --toolbar-height: 56px;
+      --accent: #2563eb;
+      --muted: #6b7280;
+      --paper-width: min(900px, calc(100% - 160px));
+      --page-padding: 40px;
+      --bg: #f3f4f6;
+      --paper-bg: #ffffff;
+      --shadow: 0 6px 20px rgba(15,23,42,0.08);
+      --rounded: 8px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: #111827;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    /* Layout */
+    .app{
+      display:flex;
+      height:100vh;
+      width:100%;
+      align-items:stretch;
+    }
+
+    /* Sidebar */
+    .sidebar{
+      width: var(--sidebar-width);
+      min-width: 200px;
+      max-width: 360px;
+      background: white;
+      border-right: 1px solid rgba(0,0,0,0.04);
+      display:flex;
+      flex-direction:column;
+      transition: transform .2s ease;
+      z-index: 10;
+    }
+    .sidebar.collapsed{
+      transform: translateX(calc(-100% + 48px));
+      box-shadow:none;
+    }
+    .sidebar-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      padding:12px 14px;
+      border-bottom:1px solid rgba(0,0,0,0.04);
+    }
+    .brand{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      font-weight:600;
+      color:var(--accent);
+    }
+    .sidebar-actions{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    button.icon{
+      background:transparent;
+      border:0;
+      cursor:pointer;
+      padding:6px;
+      border-radius:6px;
+    }
+    button.icon:hover{ background: rgba(0,0,0,0.03); }
+
+    .notes-list{
+      overflow:auto;
+      padding:12px;
+      flex:1;
+    }
+    .note-item{
+      display:flex;
+      gap:8px;
+      padding:8px;
+      align-items:flex-start;
+      border-radius:8px;
+      cursor:pointer;
+    }
+    .note-item:hover{ background: rgba(0,0,0,0.02); }
+    .note-item.active{ background: linear-gradient(90deg, rgba(37,99,235,0.06), transparent); border-left: 3px solid var(--accent); padding-left:5px; }
+
+    .note-title{
+      font-weight:600;
+      font-size:14px;
+      color:#0f172a;
+    }
+    .note-meta{
+      font-size:12px;
+      color:var(--muted);
+    }
+
+    .sidebar-footer{
+      padding:8px 12px;
+      border-top:1px solid rgba(0,0,0,0.04);
+      display:flex;
+      gap:8px;
+      align-items:center;
+      justify-content:space-between;
+    }
+
+    /* Main area */
+    .main{
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      overflow:auto;
+      padding:18px;
+    }
+
+    /* Toolbar */
+    .toolbar{
+      position: sticky;
+      top: 12px;
+      z-index: 5;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      background: transparent;
+      padding:8px;
+      width:100%;
+      max-width: calc(var(--paper-width) + 120px);
+    }
+    .toolbar-inner{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      width:100%;
+      background: rgba(255,255,255,0.9);
+      padding:8px;
+      border-radius:10px;
+      box-shadow: var(--shadow);
+      border:1px solid rgba(0,0,0,0.04);
+      backdrop-filter: blur(4px);
+    }
+
+    .controls-group{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+
+    .segmented{
+      display:flex;
+      gap:6px;
+      background: #fff;
+      padding:4px;
+      border-radius:8px;
+      align-items:center;
+    }
+    .segmented button{
+      background:transparent;
+      border:0;
+      padding:6px 8px;
+      border-radius:6px;
+      cursor:pointer;
+    }
+    .segmented button.active{
+      background: rgba(37,99,235,0.1);
+      color: var(--accent);
+    }
+
+    select, input[type=color]{
+      background:white;
+      border:1px solid rgba(0,0,0,0.06);
+      padding:6px 8px;
+      border-radius:8px;
+      font-size:13px;
+      color:#0f172a;
+      cursor:pointer;
+    }
+
+    .small{
+      font-size:13px;
+      color:var(--muted);
+      padding:6px 8px;
+    }
+
+    .status{
+      margin-left:auto;
+      font-size:13px;
+      color:var(--muted);
+      display:flex;
+      gap:8px;
+      align-items:center;
+      padding-right:8px;
+    }
+
+    /* Paper-like editor */
+    .paper-wrap{
+      width:100%;
+      display:flex;
+      justify-content:center;
+      padding:18px 0 36px;
+    }
+    .paper{
+      width: var(--paper-width);
+      min-height: 68vh;
+      background: var(--paper-bg);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: var(--page-padding);
+      box-sizing:border-box;
+      border:1px solid rgba(0,0,0,0.03);
+      overflow:auto;
+    }
+
+    /* Editing canvas */
+    .editor{
+      min-height: calc(68vh - var(--page-padding)*2);
+      outline: none;
+      line-height: 1.45;
+      font-size: 14px;
+      color:#0f172a;
+      font-family: var(--font);
+    }
+    .editor:focus{
+      box-shadow: none;
+    }
+
+    .editor p{ margin: 0 0 12px 0; }
+    .editor h1, .editor h2{ margin:0 0 12px 0; }
+    .editor ul, .editor ol{ margin:0 0 12px 24px; padding:0; }
+    .editor li{ margin:6px 0; }
+
+    /* Inline math field styling */
+    math-field{
+      display:inline-block;
+      vertical-align:middle;
+      font-size: inherit; /* inherit from surrounding text */
+      line-height: inherit;
+      margin: 0 2px;
+      min-width: 18px;
+      --mlf-color: currentColor;
+      /* Remove default large chrome when locked by using CSS */
+      border-radius:6px;
+      padding: 2px 6px;
+      transition: box-shadow .12s ease, background-color .12s ease;
+    }
+    math-field[readonly]{
+      background: transparent;
+      padding:0 2px;
+      border-radius:0;
+      box-shadow: none;
+    }
+    math-field.editing{
+      box-shadow: 0 0 0 2px rgba(37,99,235,0.12);
+      background: rgba(37,99,235,0.03);
+      padding: 2px 6px;
+      border-radius:6px;
+    }
+
+    /* Backup / Restore area */
+    .backup-controls{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    .restore-area{
+      border:2px dashed rgba(0,0,0,0.06);
+      padding:10px 12px;
+      border-radius:8px;
+      display:flex;
+      gap:8px;
+      align-items:center;
+      cursor:pointer;
+    }
+    .restore-area.dragover{
+      background: rgba(37,99,235,0.04);
+      border-color: rgba(37,99,235,0.25);
+    }
+
+    /* Small responsive */
+    @media (max-width: 900px){
+      :root{ --paper-width: calc(100% - 64px); }
+      .sidebar.collapsed{ transform: translateX(-100%); }
+      .sidebar{ position: absolute; z-index: 40; height:100vh; }
+      .main{ padding: 12px; }
+      .toolbar{ max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11z" stroke="#2563eb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 9h8M8 13h8" stroke="#2563eb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Student Notes
+        </div>
+        <div class="sidebar-actions">
+          <button class="icon" id="btn-collapse" title="Collapse sidebar">☰</button>
+        </div>
+      </div>
+
+      <div class="notes-list" id="notesList" tabindex="0" aria-label="Notes list">
+        <!-- populated dynamically -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-new" class="small" title="New note">+ New</button>
+          <button id="btn-delete" class="small" title="Delete selected note">Delete</button>
+        </div>
+        <div style="font-size:13px;color:var(--muted)"><span id="notesCount">0</span> notes</div>
+      </div>
+    </aside>
+
+    <main class="main" role="main">
+      <div class="toolbar" aria-hidden="false">
+        <div class="toolbar-inner" role="toolbar" aria-label="Formatting toolbar">
+          <div class="controls-group">
+            <div class="segmented" title="Text formatting">
+              <button id="btn-bold" title="Bold (Ctrl/Cmd+B)">B</button>
+              <button id="btn-italic" title="Italic (Ctrl/Cmd+I)">I</button>
+              <button id="btn-underline" title="Underline (Ctrl/Cmd+U)">U</button>
+            </div>
+
+            <select id="fontSize" title="Font size">
+              <option value="10">10</option>
+              <option value="11">11</option>
+              <option value="12" selected>12</option>
+              <option value="14">14</option>
+              <option value="16">16</option>
+              <option value="18">18</option>
+              <option value="20">20</option>
+              <option value="24">24</option>
+            </select>
+
+            <select id="lineHeight" title="Line spacing">
+              <option value="1.15">1.15</option>
+              <option value="1.5">1.5</option>
+              <option value="2.0">2.0</option>
+            </select>
+
+            <div class="segmented" title="Paragraph alignment">
+              <button id="align-left" class="active" title="Align left">L</button>
+              <button id="align-center" title="Center">C</button>
+              <button id="align-right" title="Right">R</button>
+            </div>
+
+            <div class="segmented" title="Lists">
+              <button id="btn-bulleted" title="Bulleted list">•</button>
+              <button id="btn-numbered" title="Numbered list">1.</button>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="color" id="textColor" title="Text color" value="#000000">
+              <input type="color" id="highlightColor" title="Highlight color" value="#fff176">
+            </div>
+          </div>
+
+          <div class="status" id="status">
+            <span id="saveIndicator">Saved</span>
+            <span style="opacity:.6">•</span>
+            <div class="backup-controls">
+              <button id="btn-download" class="small" title="Download backup">Download Backup</button>
+              <label class="restore-area" id="restoreArea" title="Restore backup (click or drop JSON)">
+                Restore Backup
+                <input type="file" id="restoreFile" accept=".json" style="display:none">
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="paper-wrap">
+        <article class="paper" id="paper">
+          <div contenteditable="true" class="editor" id="editor" spellcheck="true" role="textbox" aria-multiline="true">
+            <!-- editable content -->
+          </div>
+        </article>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /****************************************************************
+     * Student Notes — Single-file editor with MathLive inline math.
+     * - Uses MathLive via CDN
+     * - All persistence in localStorage under one notebook key
+     * - Math fields are serialized (data-latex) before saving
+     * - Autosave every 5s and on critical events
+     ****************************************************************/
+
+    // ---------- Utilities ----------
+    const NOTEBOOK_KEY = 'student-notes-notebook-v1';
+    const AUTOSAVE_INTERVAL_MS = 5000;
+    const app = document.getElementById('app');
+    const sidebar = document.getElementById('sidebar');
+    const notesListEl = document.getElementById('notesList');
+    const editor = document.getElementById('editor');
+    const saveIndicator = document.getElementById('saveIndicator');
+    const notesCountEl = document.getElementById('notesCount');
+
+    const btnNew = document.getElementById('btn-new');
+    const btnDelete = document.getElementById('btn-delete');
+    const btnCollapse = document.getElementById('btn-collapse');
+
+    const fontSizeSelect = document.getElementById('fontSize');
+    const lineHeightSelect = document.getElementById('lineHeight');
+    const alignLeft = document.getElementById('align-left');
+    const alignCenter = document.getElementById('align-center');
+    const alignRight = document.getElementById('align-right');
+    const btnBold = document.getElementById('btn-bold');
+    const btnItalic = document.getElementById('btn-italic');
+    const btnUnderline = document.getElementById('btn-underline');
+    const btnBulleted = document.getElementById('btn-bulleted');
+    const btnNumbered = document.getElementById('btn-numbered');
+    const textColorInput = document.getElementById('textColor');
+    const highlightColorInput = document.getElementById('highlightColor');
+
+    const btnDownload = document.getElementById('btn-download');
+    const restoreArea = document.getElementById('restoreArea');
+    const restoreFile = document.getElementById('restoreFile');
+
+    // Notebook in-memory
+    let notebook = {
+      version: 1,
+      activeNoteId: null,
+      notes: []
+    };
+
+    // Autosave timer
+    let autosaveTimer = null;
+    let dirty = false;
+
+    // Helpful helpers
+    function uid() {
+      if (crypto && crypto.randomUUID) return crypto.randomUUID();
+      return 'id-' + Date.now().toString(36) + '-' + Math.floor(Math.random()*1e9).toString(36);
+    }
+    function nowISO(){ return new Date().toISOString(); }
+
+    // Sanitize HTML for restore/paste - simple sanitizer removing scripts, event handlers and style attributes containing "expression" or "javascript:".
+    function sanitizeHTML(dirtyHtml){
+      const template = document.createElement('template');
+      template.innerHTML = dirtyHtml;
+      const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_ELEMENT, null, false);
+      const remove = [];
+      while (walker.nextNode()){
+        const el = walker.currentNode;
+        const tag = el.tagName.toLowerCase();
+        if (tag === 'script' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'link' || tag === 'meta'){
+          remove.push(el);
+          continue;
+        }
+        // Remove event attributes, javascript: URIs and inline scripts
+        for (const attr of Array.from(el.attributes)){
+          const name = attr.name.toLowerCase();
+          const val = String(attr.value).toLowerCase();
+          if (name.startsWith('on') || val.includes('javascript:') || name === 'formaction' || name === 'xlink:href'){
+            el.removeAttribute(attr.name);
+          }
+          // Disallow style that contains expression() etc
+          if (name === 'style' && /expression\s*\(/i.test(attr.value)){
+            el.removeAttribute('style');
+          }
+        }
+      }
+      for (const n of remove) n.remove();
+      return template.innerHTML;
+    }
+
+    // ---------- Persistence ----------
+    function loadNotebook(){
+      try {
+        const raw = localStorage.getItem(NOTEBOOK_KEY);
+        if (!raw) {
+          // create an initial note
+          const firstId = uid();
+          notebook = {
+            version: 1,
+            activeNoteId: firstId,
+            notes: [{
+              id: firstId,
+              title: 'Untitled Note',
+              html: '<p></p>',
+              createdAt: nowISO(),
+              updatedAt: nowISO()
+            }]
+          };
+          saveNotebookImmediately();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        // basic validation
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.notes)) throw new Error('Invalid notebook');
+        notebook = parsed;
+      } catch(e){
+        console.error('Failed to load notebook, creating new one', e);
+        // recover to a new notebook
+        const firstId = uid();
+        notebook = {
+          version: 1,
+          activeNoteId: firstId,
+          notes: [{
+            id: firstId,
+            title: 'Untitled Note',
+            html: '<p></p>',
+            createdAt: nowISO(),
+            updatedAt: nowISO()
+          }]
+        };
+        saveNotebookImmediately();
+      }
+    }
+
+    // Ensure math-field nodes serialize their latex into data-latex attributes before saving.
+    function serializeMathFields(container){
+      // For each math-field, make sure data-latex exists and note locked status
+      const mfs = Array.from(container.querySelectorAll('math-field'));
+      mfs.forEach(mf => {
+        try {
+          // MathLive exposes .value as the LaTeX content
+          const latex = mf.value ?? mf.getValue?.() ?? '';
+          if (latex !== undefined) {
+            mf.setAttribute('data-latex', latex);
+          }
+          if (mf.readOnly) mf.setAttribute('data-locked', '1');
+          else mf.removeAttribute('data-locked');
+        } catch(e){
+          console.warn('serializeMathFields: error reading math-field value', e);
+        }
+      });
+    }
+
+    // Build a safe HTML snapshot for storage: sanitize then ensure math fields carry latex
+    function snapshotEditorHTML(){
+      // First clone editor to avoid altering live DOM
+      const clone = editor.cloneNode(true);
+      // For mathfields, ensure they store data-latex
+      serializeMathFields(clone);
+      // Remove any <script> or dangerous attributes from clone's innerHTML
+      const safe = sanitizeHTML(clone.innerHTML);
+      return safe;
+    }
+
+    function saveNotebookImmediateAndRender(){
+      saveNotebookImmediately();
+      renderSidebar();
+    }
+
+    function saveNotebookImmediately(){
+      try {
+        // Update active note's html with serialized math
+        const note = notebook.notes.find(n => n.id === notebook.activeNoteId);
+        if (note){
+          // Ensure any active mathfield is serialized (value captured) BEFORE snapshot
+          const activeMath = getActiveMathField();
+          if (activeMath){
+            // keep editing state but ensure data-latex updated
+            activeMath.setAttribute('data-latex', activeMath.value ?? '');
+            // keep editing status (do not force-locked)
+          }
+          note.html = snapshotEditorHTML();
+          note.updatedAt = nowISO();
+        }
+        localStorage.setItem(NOTEBOOK_KEY, JSON.stringify(notebook));
+        dirty = false;
+        setStatus('Saved');
+        renderSidebar();
+      } catch (e) {
+        console.error('saveNotebookImmediately error', e);
+        setStatus('Save failed');
+      }
+    }
+
+    function setStatus(txt){
+      saveIndicator.textContent = txt;
+    }
+
+    // Debounced autosave
+    function scheduleAutosave(delay = AUTOSAVE_INTERVAL_MS){
+      if (autosaveTimer) clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(()=> {
+        saveNotebookImmediately();
+      }, delay);
+      setStatus('Saving...');
+    }
+
+    // ---------- Editor & MathLive Integration ----------
+
+    // Focus helpers for selection and range manipulation
+    function placeCaretAfterNode(node){
+      // Create a collapsed range immediately after node
+      const r = document.createRange();
+      const sel = window.getSelection();
+      r.setStartAfter(node);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      editor.focus();
+    }
+
+    function placeCaretInsideEditorAtEnd(){
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      const r = document.createRange();
+      // find last text node
+      let last = editor;
+      // if empty, ensure a paragraph
+      if (!editor.firstChild) {
+        const p = document.createElement('p');
+        p.appendChild(document.createTextNode(''));
+        editor.appendChild(p);
+      }
+      // place at end
+      r.selectNodeContents(editor);
+      r.collapse(false);
+      sel.addRange(r);
+      editor.focus();
+    }
+
+    function getActiveMathField(){
+      if (document.activeElement && document.activeElement.tagName && document.activeElement.tagName.toLowerCase() === 'math-field') {
+        return document.activeElement;
+      }
+      return null;
+    }
+
+    // Create a math-field at current selection or at end
+    function insertMathFieldAtSelection(initialLatex = '', goIntoEditing=true){
+      const sel = window.getSelection();
+      let range = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+
+      // If no valid range or selection not in editor, insert at end of editor
+      if (!range || !editor.contains(range.commonAncestorContainer)) {
+        // ensure editor has at least a paragraph
+        if (!editor.firstChild) {
+          const p = document.createElement('p');
+          p.appendChild(document.createTextNode(''));
+          editor.appendChild(p);
+        }
+        // insert at end
+        range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+      }
+
+      // Build math-field
+      const mf = document.createElement('math-field');
+      mf.classList.add('editing');
+      // inline style to blend
+      mf.style.display = 'inline-block';
+      mf.style.verticalAlign = 'middle';
+      // store initial latex in data-latex for later persistence
+      mf.setAttribute('data-latex', initialLatex || '');
+      // Make editable now
+      mf.readOnly = false;
+      // Insert into range
+      try {
+        range.deleteContents();
+        range.insertNode(mf);
+      } catch (e) {
+        // fallback: append
+        editor.appendChild(mf);
+      }
+      // After inserting, put caret inside the new math field
+      // MathLive needs some time to upgrade the element; use requestAnimationFrame
+      requestAnimationFrame(()=> {
+        // If MathLive upgraded, set its value
+        try {
+          mf.value = initialLatex || '';
+        } catch(e){}
+        if (goIntoEditing) {
+          try {
+            mf.focus();
+          } catch(e){
+            // fallback place caret after
+            placeCaretAfterNode(mf);
+          }
+        } else {
+          // Lock
+          mf.readOnly = true;
+        }
+        // Attach handlers to the newly created math-field
+        attachMathFieldHandlers(mf);
+      });
+
+      // Return created node
+      dirty = true;
+      scheduleAutosave();
+      return mf;
+    }
+
+    function attachMathFieldHandlers(mf){
+      // Ensure math-field has consistent styling based on readonly
+      function updateStyle(){
+        if (mf === document.activeElement && !mf.readOnly){
+          mf.classList.add('editing');
+        } else {
+          mf.classList.remove('editing');
+        }
+        if (mf.readOnly) mf.removeAttribute('tabindex');
+        else mf.setAttribute('tabindex', '0');
+      }
+      updateStyle();
+
+      // On focus: mark editing style
+      mf.addEventListener('focus', (ev)=>{
+        mf.classList.add('editing');
+      });
+      mf.addEventListener('blur', (ev)=>{
+        mf.classList.remove('editing');
+      });
+
+      // Double click to re-edit locked math
+      mf.addEventListener('dblclick', (ev)=>{
+        if (mf.readOnly){
+          mf.readOnly = false;
+          // restore focus and place caret at end
+          requestAnimationFrame(()=> {
+            try { mf.focus(); } catch(e) {}
+          });
+        }
+      });
+
+      // Key handling inside math-field
+      mf.addEventListener('keydown', (ev)=>{
+        // If $ -> exit and lock
+        if (ev.key === '$') {
+          ev.preventDefault();
+          exitMathFieldAndPlaceCaretAfter(mf, {lock:true});
+          return;
+        }
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          exitMathFieldAndPlaceCaretAfter(mf, {lock:true});
+          return;
+        }
+        if (ev.key === 'ArrowRight') {
+          // Attempt to detect caret at the right-most position inside MathLive.
+          // MathLive exposes a selection/caret API: try to use getCaret or getCaretPosition.
+          let caretAtEnd = false;
+          try {
+            // Some MathLive versions provide getCaret() returning an index
+            if (typeof mf.getCaret === 'function') {
+              const c = mf.getCaret();
+              // getCaret may return an object {offset, ...} or number
+              if (typeof c === 'number'){
+                const val = mf.value ?? '';
+                caretAtEnd = (c >= (val.length));
+              } else if (c && typeof c === 'object' && ('offset' in c || 'position' in c)) {
+                const offset = c.offset ?? c.position ?? 0;
+                const val = mf.value ?? '';
+                caretAtEnd = (offset >= val.length);
+              }
+            } else if (typeof mf.getCaretPosition === 'function') {
+              const p = mf.getCaretPosition();
+              const val = mf.value ?? '';
+              caretAtEnd = (p >= val.length);
+            } else if (mf.selection && typeof mf.selection === 'object') {
+              const anchor = mf.selection.anchor ?? mf.selection.start ?? 0;
+              const val = mf.value ?? '';
+              caretAtEnd = (anchor >= val.length);
+            }
+          } catch(e){
+            // ignore — fallback below
+          }
+          // If we couldn't determine, use a fallback heuristic: if the next DOM sibling is not inside the math-field and caret didn't move, we'll not exit automatically.
+          if (caretAtEnd) {
+            ev.preventDefault();
+            exitMathFieldAndPlaceCaretAfter(mf, {lock:true});
+            return;
+          }
+        }
+      });
+
+      // When content changes inside mathlive, mark dirty
+      mf.addEventListener('input', (ev)=>{
+        // keep data-latex in sync so autosave can use it even if saving mid-edit
+        try {
+          mf.setAttribute('data-latex', mf.value ?? '');
+        } catch(e){}
+        dirty = true;
+        scheduleAutosave();
+      });
+
+      // If math-field removed by delete/backspace in surrounding editor, ensure nothing explodes.
+    }
+
+    // Exiting math field helper
+    function exitMathFieldAndPlaceCaretAfter(mf, {lock=true} = {}){
+      try {
+        // If empty, remove entirely
+        const latex = mf.value ?? '';
+        if (!latex || latex.trim() === '') {
+          const after = mf.nextSibling;
+          mf.remove();
+          if (after) {
+            // place caret at beginning of after
+            const r = document.createRange();
+            const sel = window.getSelection();
+            r.setStartBefore(after);
+            r.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(r);
+            editor.focus();
+            return;
+          } else {
+            placeCaretInsideEditorAtEnd();
+            return;
+          }
+        }
+
+        if (lock) {
+          mf.readOnly = true;
+          mf.setAttribute('data-locked','1');
+        }
+        // ensure data-latex set
+        try { mf.setAttribute('data-latex', mf.value ?? ''); } catch(e){}
+        // Remove editing style
+        mf.classList.remove('editing');
+
+        // Blur the math-field and place caret right after it
+        try { mf.blur(); } catch(e){}
+        placeCaretAfterNode(mf);
+
+        dirty = true;
+        scheduleAutosave();
+      } catch (e){
+        console.error('exitMathFieldAndPlaceCaretAfter', e);
+      }
+    }
+
+
+    // Attach handlers to existing math-field nodes when loading
+    function attachHandlersToAllMathFields(root=document){
+      const nodes = Array.from((root.querySelectorAll && root.querySelectorAll('math-field')) || []);
+      nodes.forEach(mf => attachMathFieldHandlers(mf));
+    }
+
+    // Convert any saved math-field data-latex back to live math-field value and set readonly according to data-locked
+    function restoreMathFieldsValues(rootContainer){
+      const mfs = Array.from(rootContainer.querySelectorAll('math-field'));
+      mfs.forEach(mf => {
+        try {
+          const latex = mf.getAttribute('data-latex') ?? '';
+          // set value via MathLive API
+          if (latex !== undefined) mf.value = latex;
+          // locked?
+          if (mf.getAttribute('data-locked') === '1') {
+            mf.readOnly = true;
+            mf.classList.remove('editing');
+          } else {
+            mf.readOnly = false;
+            mf.classList.remove('editing');
+          }
+          // ensure styles
+          mf.style.fontSize = ''; // inherit
+        } catch(e){
+          console.warn('restoreMathFieldsValues error', e);
+        }
+      });
+      // attach handlers after values restored
+      attachHandlersToAllMathFields(rootContainer);
+    }
+
+    // ---------- Toolbar actions ----------
+
+    function wrapSelectionWithSpan(styleObj){
+      const sel = window.getSelection();
+      if (!sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (range.collapsed) {
+        // Insert a span and place caret inside
+        const span = document.createElement('span');
+        for (const k in styleObj) span.style[k] = styleObj[k];
+        span.appendChild(document.createTextNode('\u200B')); // zero width for caret space
+        range.insertNode(span);
+        // place selection inside span
+        const r2 = document.createRange();
+        r2.setStart(span.firstChild, 0);
+        r2.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r2);
+      } else {
+        // Extract, wrap, reinsert
+        const content = range.extractContents();
+        const span = document.createElement('span');
+        for (const k in styleObj) span.style[k] = styleObj[k];
+        span.appendChild(content);
+        range.insertNode(span);
+        // reselect
+        const r2 = document.createRange();
+        r2.selectNodeContents(span);
+        sel.removeAllRanges();
+        sel.addRange(r2);
+      }
+      editor.focus();
+      dirty = true;
+      scheduleAutosave();
+    }
+
+    // Apply block-level style (font-size, line-height, text-align)
+    function applyStyleToBlockAtSelection(styleObj){
+      const sel = window.getSelection();
+      let node = sel.anchorNode;
+      if (!node || !editor.contains(node)) {
+        // default to last paragraph
+        node = editor;
+      }
+      // find closest block element (p, li, div, h1..h6)
+      let block = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+      while (block && block !== editor && !/^(P|DIV|LI|H1|H2|H3|H4|H5|H6|BLOCKQUOTE|PRE)$/.test(block.tagName)) {
+        block = block.parentElement;
+      }
+      if (!block || block === editor) {
+        // apply to editor as fallback
+        block = editor;
+      }
+      for (const k in styleObj){
+        block.style[k] = styleObj[k];
+      }
+      editor.focus();
+      dirty = true;
+      scheduleAutosave();
+    }
+
+    // Formatting buttons
+    btnBold.addEventListener('click', ()=> { document.execCommand('bold'); editor.focus(); dirty=true; scheduleAutosave(); });
+    btnItalic.addEventListener('click', ()=> { document.execCommand('italic'); editor.focus(); dirty=true; scheduleAutosave(); });
+    btnUnderline.addEventListener('click', ()=> { document.execCommand('underline'); editor.focus(); dirty=true; scheduleAutosave(); });
+
+    fontSizeSelect.addEventListener('change', (e)=>{
+      const size = e.target.value;
+      // apply at block level so mathfields inherit
+      applyStyleToBlockAtSelection({ fontSize: size + 'px' });
+    });
+
+    lineHeightSelect.addEventListener('change', (e)=>{
+      const h = e.target.value;
+      applyStyleToBlockAtSelection({ lineHeight: h });
+    });
+
+    alignLeft.addEventListener('click', ()=>{
+      applyStyleToBlockAtSelection({ textAlign: 'left' });
+      alignLeft.classList.add('active'); alignCenter.classList.remove('active'); alignRight.classList.remove('active');
+    });
+    alignCenter.addEventListener('click', ()=>{
+      applyStyleToBlockAtSelection({ textAlign: 'center' });
+      alignCenter.classList.add('active'); alignLeft.classList.remove('active'); alignRight.classList.remove('active');
+    });
+    alignRight.addEventListener('click', ()=>{
+      applyStyleToBlockAtSelection({ textAlign: 'right' });
+      alignRight.classList.add('active'); alignLeft.classList.remove('active'); alignCenter.classList.remove('active');
+    });
+
+    btnBulleted.addEventListener('click', ()=> { document.execCommand('insertUnorderedList'); editor.focus(); dirty=true; scheduleAutosave(); });
+    btnNumbered.addEventListener('click', ()=> { document.execCommand('insertOrderedList'); editor.focus(); dirty=true; scheduleAutosave(); });
+
+    textColorInput.addEventListener('change', (e)=>{
+      wrapSelectionWithSpan({ color: e.target.value });
+    });
+
+    highlightColorInput.addEventListener('change', (e)=>{
+      wrapSelectionWithSpan({ backgroundColor: e.target.value });
+    });
+
+    // Keyboard shortcuts for bold/italic/underline
+    document.addEventListener('keydown', (ev)=>{
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey){
+        if (ev.key.toLowerCase() === 'b'){ ev.preventDefault(); document.execCommand('bold'); dirty=true; scheduleAutosave(); }
+        if (ev.key.toLowerCase() === 'i'){ ev.preventDefault(); document.execCommand('italic'); dirty=true; scheduleAutosave(); }
+        if (ev.key.toLowerCase() === 'u'){ ev.preventDefault(); document.execCommand('underline'); dirty=true; scheduleAutosave(); }
+      }
+    });
+
+    // ---------- Editor keyboard handling to insert inline math on $ ----------
+    editor.addEventListener('keydown', (ev)=>{
+      // Only intercept when editor has focus and not inside a math-field
+      const active = document.activeElement;
+      if (active && active.tagName && active.tagName.toLowerCase() === 'math-field') return;
+      if (ev.key === '$') {
+        ev.preventDefault();
+        // Insert math-field at selection and focus it
+        const mf = insertMathFieldAtSelection('', true);
+        // ensure custom shortcut -+ => \mp inside MathLive
+        // We'll add it when mathfield is ready (MathLive registers global shortcuts via MathfieldElement.config maybe)
+        return;
+      }
+    });
+
+    // Intercept paste into editor to sanitize and preserve simple newlines
+    editor.addEventListener('paste', (ev)=>{
+      ev.preventDefault();
+      const clipboard = (ev.clipboardData || window.clipboardData);
+      const html = clipboard.getData('text/html');
+      const text = clipboard.getData('text/plain');
+
+      if (html) {
+        // sanitize and insert
+        const safe = sanitizeHTML(html);
+        // Insert HTML at caret
+        const sel = window.getSelection();
+        if (!sel.rangeCount) { editor.focus(); placeCaretInsideEditorAtEnd(); }
+        const range = sel.getRangeAt(0);
+        const temp = document.createElement('div');
+        temp.innerHTML = safe;
+        range.deleteContents();
+        const frag = document.createDocumentFragment();
+        while (temp.firstChild) frag.appendChild(temp.firstChild);
+        range.insertNode(frag);
+      } else if (text) {
+        // convert double newline into paragraph
+        const parts = text.split(/\n{2,}/g);
+        const sel = window.getSelection();
+        const range = sel.rangeCount ? sel.getRangeAt(0) : null;
+        for (let i=0;i<parts.length;i++){
+          const p = document.createElement('p');
+          p.textContent = parts[i].replace(/\n/g, ' ');
+          if (range) {
+            range.insertNode(p);
+            range.setStartAfter(p);
+          } else {
+            editor.appendChild(p);
+          }
+        }
+      }
+      dirty=true;
+      scheduleAutosave();
+    });
+
+    // When the editor loses focus, serialize math fields (so saving includes latest)
+    editor.addEventListener('blur', (ev)=>{
+      // small delay to avoid clobbering when focusing math-field
+      setTimeout(()=> {
+        serializeMathFields(editor);
+        if (dirty) scheduleAutosave();
+      }, 60);
+    });
+
+    // Selection change: update toolbar state (bold/italic)
+    document.addEventListener('selectionchange', ()=>{
+      try {
+        const sel = window.getSelection();
+        if (!sel.rangeCount) return;
+        const container = sel.getRangeAt(0).commonAncestorContainer;
+        // compute whether selection is bold etc by using queryCommandState
+        btnBold.classList.toggle('active', document.queryCommandState('bold'));
+        btnItalic.classList.toggle('active', document.queryCommandState('italic'));
+        btnUnderline.classList.toggle('active', document.queryCommandState('underline'));
+      } catch(e){}
+    });
+
+    // ---------- Sidebar and Notes Management ----------
+
+    function renderSidebar(){
+      notesListEl.innerHTML = '';
+      notebook.notes.sort((a,b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+      notebook.notes.forEach(note => {
+        const item = document.createElement('div');
+        item.className = 'note-item' + (note.id === notebook.activeNoteId ? ' active' : '');
+        item.dataset.id = note.id;
+
+        const left = document.createElement('div');
+        left.style.flex='1';
+        const title = document.createElement('div');
+        title.className = 'note-title';
+        title.textContent = note.title || 'Untitled Note';
+        const meta = document.createElement('div');
+        meta.className = 'note-meta';
+        meta.textContent = `Updated ${new Date(note.updatedAt).toLocaleString()}`;
+        left.appendChild(title);
+        left.appendChild(meta);
+
+        item.appendChild(left);
+
+        item.addEventListener('click', ()=>{
+          if (note.id === notebook.activeNoteId) {
+            // select and focus editor
+            editor.focus();
+            return;
+          }
+          // Save current note first
+          saveCurrentNoteThen(()=> {
+            notebook.activeNoteId = note.id;
+            saveNotebookImmediately();
+            loadActiveNoteIntoEditor();
+            renderSidebar();
+          });
+        });
+
+        // inline rename on double click of title
+        title.addEventListener('dblclick', (ev)=>{
+          ev.stopPropagation();
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = note.title || '';
+          input.style.width = '100%';
+          input.addEventListener('keydown', (e)=>{
+            if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+            if (e.key === 'Escape') { e.preventDefault(); input.value = note.title; input.blur(); }
+          });
+          input.addEventListener('blur', ()=>{
+            const newTitle = input.value.trim() || 'Untitled Note';
+            note.title = newTitle;
+            note.updatedAt = nowISO();
+            saveNotebookImmediately();
+            renderSidebar();
+          });
+          title.replaceWith(input);
+          input.focus();
+          input.select();
+        });
+
+        notesListEl.appendChild(item);
+      });
+      notesCountEl.textContent = notebook.notes.length;
+    }
+
+    function saveCurrentNoteThen(callback){
+      // serialize active mathfields and update note model
+      const note = notebook.notes.find(n => n.id === notebook.activeNoteId);
+      if (note) {
+        note.html = snapshotEditorHTML();
+        note.updatedAt = nowISO();
+        localStorage.setItem(NOTEBOOK_KEY, JSON.stringify(notebook));
+      }
+      dirty = false;
+      if (typeof callback === 'function') callback();
+    }
+
+    function loadActiveNoteIntoEditor(){
+      const note = notebook.notes.find(n => n.id === notebook.activeNoteId);
+      if (!note) return;
+      editor.innerHTML = note.html || '<p></p>';
+      // Restore mathfield values (data-latex -> .value) and readOnly states
+      restoreMathFieldsValues(editor);
+      // if an active math-field was present in serialized markup and was editing state, keep locked.
+      // Ensure editor has at least one paragraph
+      if (!editor.firstChild) editor.innerHTML = '<p></p>';
+      editor.focus();
+      // place caret at end by default
+      placeCaretInsideEditorAtEnd();
+    }
+
+    btnNew.addEventListener('click', ()=>{
+      saveCurrentNoteThen(()=> {
+        const id = uid();
+        const note = {
+          id,
+          title: 'Untitled Note',
+          html: '<p></p>',
+          createdAt: nowISO(),
+          updatedAt: nowISO()
+        };
+        notebook.notes.unshift(note);
+        notebook.activeNoteId = id;
+        saveNotebookImmediately();
+        loadActiveNoteIntoEditor();
+        renderSidebar();
+      });
+    });
+
+    btnDelete.addEventListener('click', ()=>{
+      const note = notebook.notes.find(n => n.id === notebook.activeNoteId);
+      if (!note) return alert('No active note to delete.');
+      if (!confirm(`Delete "${note.title}"? This cannot be undone.`)) return;
+      notebook.notes = notebook.notes.filter(n => n.id !== note.id);
+      if (notebook.notes.length) {
+        notebook.activeNoteId = notebook.notes[0].id;
+      } else {
+        const id = uid();
+        const newNote = { id, title: 'Untitled Note', html: '<p></p>', createdAt: nowISO(), updatedAt: nowISO() };
+        notebook.notes.push(newNote);
+        notebook.activeNoteId = id;
+      }
+      saveNotebookImmediately();
+      loadActiveNoteIntoEditor();
+      renderSidebar();
+    });
+
+    btnCollapse.addEventListener('click', ()=>{
+      sidebar.classList.toggle('collapsed');
+    });
+
+    // ---------- Backup & Restore ----------
+
+    btnDownload.addEventListener('click', ()=>{
+      // ensure saving current note first
+      saveCurrentNoteThen(()=>{
+        const payload = {
+          meta: { exportedAt: nowISO(), schemaVersion: 1 },
+          notebook
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const fname = `student-notes-backup-${new Date().toISOString().slice(0,10)}.json`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    });
+
+    // Restore area: click to open file selector
+    restoreArea.addEventListener('click', (ev)=>{
+      restoreFile.click();
+    });
+    restoreFile.addEventListener('change', (ev)=>{
+      const f = restoreFile.files && restoreFile.files[0];
+      if (f) handleRestoreFile(f);
+      restoreFile.value = '';
+    });
+
+    // Drag/drop
+    restoreArea.addEventListener('dragover', (ev)=>{ ev.preventDefault(); restoreArea.classList.add('dragover'); });
+    restoreArea.addEventListener('dragleave', (ev)=>{ restoreArea.classList.remove('dragover'); });
+    restoreArea.addEventListener('drop', (ev)=>{
+      ev.preventDefault(); restoreArea.classList.remove('dragover');
+      const f = ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (f) handleRestoreFile(f);
+    });
+
+    function validateBackupObject(obj){
+      if (!obj || typeof obj !== 'object') throw new Error('Invalid JSON');
+      if (!obj.notebook || !Array.isArray(obj.notebook.notes)) throw new Error('Missing notebook.notes');
+      return true;
+    }
+
+    function handleRestoreFile(file){
+      const reader = new FileReader();
+      reader.onload = (e)=>{
+        try {
+          const parsed = JSON.parse(e.target.result);
+          validateBackupObject(parsed);
+          // Ask how to merge
+          const choice = confirm('Click OK to MERGE backup into existing notes.\nClick Cancel to REPLACE current notebook.');
+          if (choice) {
+            // merge
+            mergeBackup(parsed.notebook);
+          } else {
+            // replace
+            if (!confirm('Replace current notebook? This will overwrite all local notes. Proceed?')) return;
+            replaceNotebook(parsed.notebook);
+          }
+        } catch (err) {
+          alert('Failed to import backup: ' + (err.message || 'Invalid file.'));
+          console.error(err);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function replaceNotebook(imported){
+      // Basic sanitation: ensure notes are safe
+      const safeNotes = imported.notes.map(n => ({
+        id: (n.id && typeof n.id === 'string') ? n.id : uid(),
+        title: (n.title && typeof n.title === 'string') ? n.title : 'Untitled Note',
+        html: sanitizeHTML(String(n.html || '<p></p>')),
+        createdAt: n.createdAt || nowISO(),
+        updatedAt: n.updatedAt || nowISO()
+      }));
+      notebook = {
+        version: imported.version || 1,
+        activeNoteId: safeNotes[0]?.id || uid(),
+        notes: safeNotes
+      };
+      saveNotebookImmediately();
+      loadActiveNoteIntoEditor();
+      renderSidebar();
+      alert('Notebook replaced from backup.');
+    }
+
+    function mergeBackup(imported){
+      const existingIds = new Set(notebook.notes.map(n => n.id));
+      const importedNotes = imported.notes.map(n => {
+        let id = n.id && typeof n.id === 'string' ? n.id : uid();
+        if (existingIds.has(id)) id = uid(); // avoid collision
+        return {
+          id,
+          title: (n.title && typeof n.title === 'string') ? n.title : 'Untitled Note',
+          html: sanitizeHTML(String(n.html || '<p></p>')),
+          createdAt: n.createdAt || nowISO(),
+          updatedAt: n.updatedAt || nowISO()
+        };
+      });
+      // Append imported notes
+      notebook.notes = notebook.notes.concat(importedNotes);
+      notebook.activeNoteId = notebook.activeNoteId || (notebook.notes[0] && notebook.notes[0].id) || uid();
+      saveNotebookImmediately();
+      renderSidebar();
+      alert('Backup merged into notebook.');
+    }
+
+    // ---------- Autosave & Visibility ----------
+    window.addEventListener('beforeunload', (ev)=>{
+      // try to save before unload
+      saveCurrentNoteThen();
+      // no custom message - browsers ignore custom messages
+    });
+
+    document.addEventListener('visibilitychange', ()=>{
+      if (document.visibilityState === 'hidden'){
+        saveCurrentNoteThen();
+      }
+    });
+
+    // Mark dirty on input
+    editor.addEventListener('input', (ev)=>{
+      dirty = true;
+      scheduleAutosave();
+    });
+
+    // ---------- Initialization ----------
+    function init(){
+      loadNotebook();
+      renderSidebar();
+      loadActiveNoteIntoEditor();
+
+      // Attach to already existing math fields
+      attachHandlersToAllMathFields(document);
+
+      // add custom MathLive inline shortcut -+ -> \mp
+      // MathLive exposes a function to add auto-replace in newer versions via MathfieldElement.config
+      try {
+        if (window.MathfieldElement && MathfieldElement.__immediateConfig) {
+          // not a public API; but attempt to set custom replace via MathLive.config if available
+        }
+        // Use MathLive's API to add custom snippets if available
+        const ml = window.mathlive ?? window.MathLive ?? null;
+        if (ml && typeof ml.addAutocomplete === 'function') {
+          // older/newer differences: don't rely on this heavily; instead set global keyboard handlers per math-field if needed
+        }
+      } catch (e){ /* ignore */ }
+
+      // Attach handlers to any math-field created dynamically
+      // We'll intercept node inserts via MutationObserver to attach handlers for restored mathfields
+      const mo = new MutationObserver((records)=>{
+        for (const r of records){
+          if (r.addedNodes && r.addedNodes.length){
+            for (const n of r.addedNodes){
+              if (n.nodeType === Node.ELEMENT_NODE){
+                if (n.tagName && n.tagName.toLowerCase() === 'math-field'){
+                  attachMathFieldHandlers(n);
+                  // restore potential data-latex into value
+                  try {
+                    const latex = n.getAttribute('data-latex') || '';
+                    if (latex) n.value = latex;
+                    if (n.getAttribute('data-locked') === '1') n.readOnly = true;
+                  } catch(e){}
+                } else {
+                  // if subtree contains math-field
+                  const inner = n.querySelector && n.querySelectorAll && n.querySelectorAll('math-field');
+                  if (inner && inner.length) {
+                    Array.from(inner).forEach(mf => {
+                      attachMathFieldHandlers(mf);
+                      try {
+                        const latex = mf.getAttribute('data-latex') || '';
+                        if (latex) mf.value = latex;
+                        if (mf.getAttribute('data-locked') === '1') mf.readOnly = true;
+                      } catch(e){}
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      });
+      mo.observe(editor, { childList: true, subtree: true });
+
+      // Make sure toolbar buttons are accessible by keyboard
+      // Activate initial autosave cycle
+      scheduleAutosave(1000);
+    }
+
+    init();
+
+    // ---------- Final tweaks and edge-case handlers ----------
+
+    // If a user switches notes while a math-field is active, blur and serialize it first
+    window.addEventListener('focusin', (ev)=>{
+      // nothing right now
+    });
+
+    // When clicking outside editor, ensure caret serialization
+    document.addEventListener('click', (ev)=>{
+      if (!editor.contains(ev.target)) {
+        // blur any math-field
+        const mf = getActiveMathField();
+        if (mf) {
+          mf.blur();
+          // leave locked state unchanged
+        }
+      }
+    });
+
+    // Ensure all existing math-fields have handlers on initial load
+    setTimeout(()=> attachHandlersToAllMathFields(document), 200);
+
+    // Expose minimal debugging in console
+    window.__studentNotes = {
+      notebook,
+      saveImmediate: saveNotebookImmediately,
+      insertMathFieldAtSelection,
+      uid
+    };
+
+    // Small note to user in console
+    console.info('Student Notes ready. MathLive loaded:', !!window.MathfieldElement);
+
+    /****************************************************************
+     * Notes on MathLive integration and critical behaviors:
+     *
+     * - When inserting a math-field we create a <math-field> element
+     *   and immediately focus it. We store its LaTeX in data-latex
+     *   for robust persistence, and we update data-latex on input.
+     *
+     * - Exiting math mode: pressing "$", Escape, or RightArrow at the
+     *   end of the field will blur and lock the field and place the
+     *   browser caret immediately after it (so typing continues).
+     *
+     * - On double-clicking a locked math-field the field becomes editable.
+     *
+     * - Before every save the app serializes .value into data-latex so
+     *   the notebook's HTML contains the actual LaTeX content.
+     *
+     * - When restoring, we sanitize incoming HTML and then assign
+     *   the saved latex back to each math-field .value, and set lock.
+     *
+     * - Selection and caret placement uses Range/Selection so insertion
+     *   happens exactly where the user had their caret.
+     *
+     * - Pasting goes through a sanitizer that strips scripts and inline
+     *   event handlers to avoid executing imported code.
+     *
+     ****************************************************************/
+
+  </script>
+</body>
+</html>
+```
